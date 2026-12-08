@@ -38,7 +38,7 @@ The backend verifies the Firebase ID token and the Android Keystore challenge-re
 | Pairing | One-time code, owner approval/rejection and server-side scope gate are implemented. Pairing-code consumption uses a Firestore transaction. | Run concurrent, expired, rejected, offline and replay tests on real devices. |
 | Android screen sender | MediaProjection foreground service + native WebRTC video sender are present. | Verify frames, orientation, system bars, background lifecycle and revocation on phones. |
 | Android remote input | AccessibilityService gesture, navigation and editable-field input handlers are present. | Owner must manually enable the service; validate scaling and actions on multiple display sizes. |
-| Android WebRTC | WebRTC sender/viewer code is present. | Android client TURN integration and cross-carrier NAT tests are still required. |
+| Android WebRTC | Android sender and controller fetch the backend ICE-server list, including short-lived TURN credentials when configured. | Provision the Coturn service and verify relay candidates/cross-carrier NAT on physical networks. |
 | Browser controller | Browser WebSocket pairing and RTCPeerConnection viewer are present. | Test real video and input delivery on LAN and remote networks. |
 | Telemetry | ICE state is used for connection state. Unknown performance metrics are not fabricated. | Add RTCP stats collection before publishing FPS/bitrate/RTT numbers. |
 | Windows WPF | UI/signaling prototype exists. | Native WebRTC decode/rendering and signed controller authentication are incomplete. |
