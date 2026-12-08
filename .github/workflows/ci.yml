@@ -1,11 +1,18 @@
 name: Mahi Remote CI
 
 on:
+  # Feature branch changes are validated by the pull_request event below.
+  # Keep push builds for main only to avoid duplicate runs for every PR commit.
   push:
-    branches: [main, feature/firebase-remote-control]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+# Cancel stale queued/running builds when a newer commit arrives for the same PR.
+concurrency:
+  group: mahi-remote-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
