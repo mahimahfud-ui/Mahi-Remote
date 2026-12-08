@@ -23,6 +23,7 @@ const { SignalingHub } = require('../dist/signaling/SignalingHub');
 const { DeviceService } = require('../dist/device-management/DeviceService');
 const { AuthService } = require('../dist/authentication/AuthService');
 const { UiReleaseService } = require('../dist/release-management/UiReleaseService');
+const { OtaService } = require('../dist/release-management/OtaService');
 
 const BASE_URL = 'http://127.0.0.1:8099';
 const WS_URL = 'ws://127.0.0.1:8099/ws';
@@ -179,6 +180,31 @@ async function runTests() {
     });
     assert.strictEqual(restPair.status, 410, 'Legacy REST pairing must not bypass receiver consent');
     console.log('✓ REST pairing bypass disabled');
+
+    // Probe OTA semver validation without publishing a file. The validator
+    // stops at the certificate check for valid versions, before any filesystem
+    // write; malformed versions must fail earlier.
+    const apkHeaderProbe = Buffer.alloc(256);
+    Buffer.from([0x50, 0x4b, 0x01, 0x02]).copy(apkHeaderProbe, 8);
+    Buffer.from('AndroidManifest.xml', 'ascii').copy(apkHeaderProbe, 48);
+    Buffer.from([0x50, 0x4b, 0x05, 0x06]).copy(apkHeaderProbe, 252);
+    const validVersionProbe = OtaService.publishApkBinary({
+      buffer: apkHeaderProbe,
+      versionName: '9.9.2',
+      versionCode: 992,
+      releaseNotes: 'validation-only test',
+      signingFingerprint: '',
+    });
+    assert.match(validVersionProbe.error || '', /fingerprint/i, 'A semantic version such as 9.9.2 must pass version validation');
+    const invalidVersionProbe = OtaService.publishApkBinary({
+      buffer: apkHeaderProbe,
+      versionName: '9.x.2',
+      versionCode: 993,
+      releaseNotes: 'validation-only test',
+      signingFingerprint: '',
+    });
+    assert.match(invalidVersionProbe.error || '', /versionName/i, 'Malformed semantic versions must be rejected');
+    console.log('✓ OTA version format validation accepts semver and rejects malformed versions');
 
     // Device auth: a valid signed nonce is required before the Android receiver is registered.
     const receiverId = 'MAHI-WS-RECEIVER-001';
