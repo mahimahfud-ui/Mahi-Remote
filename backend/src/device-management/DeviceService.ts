@@ -119,11 +119,10 @@ export class DeviceService {
   }
 
   public static async storePairingCode(deviceId: string, code: string, expiresAt: number): Promise<void> {
-    const record = { code, deviceId, expiresAt };
-    this.pairingCodes.set(code, record);
-
     const db = this.getDb();
     if (db) {
+      // Firestore is the production source of truth. Do not also retain every
+      // pairing code in the process-local fallback map.
       await db.collection('pairingCodes').doc(code).set({
         code,
         deviceId,
@@ -131,7 +130,10 @@ export class DeviceService {
         isConsumed: false,
         createdAt: firestoreFieldValue.serverTimestamp(),
       });
+      return;
     }
+
+    this.pairingCodes.set(code, { code, deviceId, expiresAt });
   }
 
   public static async peekPairingCode(code: string): Promise<string | null> {
