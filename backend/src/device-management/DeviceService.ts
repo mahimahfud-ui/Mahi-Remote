@@ -121,21 +121,22 @@ export class DeviceService {
   public static async storePairingCode(deviceId: string, code: string, expiresAt: number): Promise<void> {
     const db = this.getDb();
     if (db) {
-      // A refreshed invitation invalidates every previous unconsumed code for
-      // this receiver atomically. Firestore remains the only production store.
+      // A refreshed invitation invalidates older code documents atomically.
+      // Check for a rare six-digit collision with another device before writing.
       const codes = db.collection('pairingCodes');
+      const newCodeRef = codes.doc(code);
       await db.runTransaction(async (transaction) => {
         const previousCodes = await transaction.get(codes.where('deviceId', '==', deviceId));
-        for (const previous of previousCodes.docs) {
-          if (previous.id !== code && previous.get('isConsumed') !== true) {
-            transaction.update(previous.ref, {
-              isConsumed: true,
-              invalidatedAt: firestoreFieldValue.serverTimestamp(),
-            });
-          }
+        const existingCode = await transaction.get(newCodeRef);
+        if (existingCode.exists && existingCode.get('deviceId') !== deviceId) {
+          throw new Error('Pairing code collision; generate a new invitation');
         }
 
-        transaction.set(codes.doc(code), {
+        for (const previous of previousCodes.docs) {
+          if (previous.id !== code) transaction.delete(previous.ref);
+        }
+
+        transaction.set(newCodeRef, {
           code,
           deviceId,
           expiresAt,
@@ -180,10 +181,9 @@ export class DeviceService {
         if (!snapshot.exists) return null;
         const record = snapshot.data() || {};
         if (record.isConsumed === true || Number(record.expiresAt) <= Date.now()) return null;
-        transaction.update(codeRef, {
-          isConsumed: true,
-          consumedAt: firestoreFieldValue.serverTimestamp(),
-        });
+        // Delete atomically so the same code cannot be replayed and consumed
+        // code documents do not accumulate indefinitely.
+        transaction.delete(codeRef);
         return String(record.deviceId || '') || null;
       });
     }
