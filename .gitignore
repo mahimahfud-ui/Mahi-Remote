@@ -6,7 +6,7 @@
 /.idea/libraries
 /.idea/modules.xml
 /.idea/workspace.xml
-/.idea/navEditor.xml
+/.idea/navEditorSettings.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
@@ -17,7 +17,8 @@ local.properties
 .env
 debug.keystore
 
-# Local secrets and signing material
+# Local Firebase configuration and local credentials
+app/google-services.json
 .env
 .env.*
 !.env.example
@@ -26,6 +27,7 @@ debug.keystore
 *.p12
 *.pfx
 *.pem
+*service-account*.json
 /backend/data/keys/
 /backend/data/apk/*.apk
 /dist/
