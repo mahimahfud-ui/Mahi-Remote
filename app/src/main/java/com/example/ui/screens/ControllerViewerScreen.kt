@@ -133,7 +133,7 @@ fun ControllerViewerScreen(viewModel: MahiViewModel) {
                             text = if (remoteMetrics.roundTripTimeMs > 0 || remoteMetrics.currentFps > 0 || remoteMetrics.bitrateKbps > 0) {
                                 "${remoteMetrics.roundTripTimeMs.takeIf { it > 0 }?.let { "$it ms" } ?: "RTT N/A"} • ${remoteMetrics.currentFps.takeIf { it > 0 }?.let { "$it FPS" } ?: "FPS N/A"} • ${remoteMetrics.bitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "Bitrate N/A"}"
                             } else {
-                                "LIVE STREAM • PERFORMANCE STATS UNAVAILABLE"
+                                "SESSION CONNECTED • STREAM METRICS UNAVAILABLE"
                             },
                             color = CyanAccent,
                             fontSize = 10.sp,
@@ -373,7 +373,7 @@ private fun RemoteScreenViewport(
                             .background(MintAccent)
                     )
                     Text(
-                        text = "LIVE VIEW  •  ${displayMetrics.width} × ${displayMetrics.height}",
+                        text = "REMOTE DISPLAY  •  ${displayMetrics.width} × ${displayMetrics.height}",
                         color = TextPrimary,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
