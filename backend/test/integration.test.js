@@ -126,6 +126,7 @@ async function runTests() {
     delete process.env.TURN_DOMAIN;
     const stunOnlyResponse = await fetch(`${BASE_URL}/api/v1/ice-servers`);
     assert.strictEqual(stunOnlyResponse.status, 200);
+    assert.match(stunOnlyResponse.headers.get('cache-control') || '', /no-store/i);
     const stunOnlyConfig = await stunOnlyResponse.json();
     assert(stunOnlyConfig.iceServers.some(server =>
       (Array.isArray(server.urls) ? server.urls : [server.urls])
@@ -143,6 +144,7 @@ async function runTests() {
     process.env.TURN_PORT = '3478';
     const turnResponse = await fetch(`${BASE_URL}/api/v1/ice-servers`);
     assert.strictEqual(turnResponse.status, 200);
+    assert.match(turnResponse.headers.get('cache-control') || '', /no-store/i);
     const turnConfig = await turnResponse.json();
     const turnEntry = turnConfig.iceServers.find(server =>
       (Array.isArray(server.urls) ? server.urls : [server.urls])
