@@ -119,7 +119,19 @@ async function runTests() {
     const health = await fetch(`${BASE_URL}/api/v1/health`);
     assert.strictEqual(health.status, 200);
     assert.strictEqual((await health.json()).status, 'healthy');
-    console.log('✓ health endpoint');
+
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const productionHealth = await fetch(`${BASE_URL}/api/v1/health`);
+      const productionHealthBody = await productionHealth.json();
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(productionHealthBody, 'interfaces'), false);
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(productionHealthBody, 'lanIp'), false);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+    }
+    console.log('✓ health endpoint hides internal network details in production');
 
     // ICE configuration must provide STUN by default and short-lived TURN
     // credentials only when the deployment has a shared TURN secret/domain.
