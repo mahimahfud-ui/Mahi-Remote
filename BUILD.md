@@ -1,91 +1,119 @@
-# Mahi Remote Control — Build and Deployment Guide
+# Mahi Remote — Build and Deployment Guide
 
-This document describes how to compile and build the Android application, Windows desktop controller, backend signaling service, and database infrastructure.
+## Prerequisites
 
----
+| Component | Requirement |
+|---|---|
+| Android app | JDK 17+, Android SDK 36, Gradle 9.3.1 (as used by CI) |
+| Backend | Node.js 22+, npm |
+| Firebase | Firebase Authentication (Anonymous), Cloud Firestore |
+| Cloud backend | Google Cloud Run + runtime service account |
+| Optional media relay | Coturn TURN service |
+| Windows prototype | .NET 10 SDK on Windows |
 
-## 📋 Prerequisites
+## Google AI Studio Android build
 
-| Component | Minimum Version | Recommended |
-|---|---|---|
-| **Android Agent** | JDK 17, Android SDK 34+ | Android SDK 36, Gradle 8.13+ |
-| **Windows Controller** | .NET 10 SDK, Windows 10/11 | Visual Studio 2024 / .NET 10 |
-| **Cloud Backend** | Node.js 20 LTS, npm 10+ | Docker 24+, Docker Compose v2 |
-| **Database** | PostgreSQL 15+ | PostgreSQL 16 / Supabase |
+1. Import the GitHub repository in Google AI Studio Build mode as an Android/Kotlin project.
+2. Connect the Firebase project used by all receiver/controller phones.
+3. Register app package com.aistudio.mahiremote.bqpjku.
+4. Enable Firebase Authentication → Anonymous.
+5. Create Firestore and deploy firestore.rules and firestore.indexes.json.
+6. Put the exact Firebase project's google-services.json at app/google-services.json.
+7. Set the Cloud Run HTTPS signaling URL in the app's Backend Settings.
+8. Build the Android debug APK in AI Studio and test it on two physical devices before producing the signed release APK.
 
----
+Do not commit google-services.json, service-account JSON, private keys, keystores, or .env files. The APK cannot authenticate to Firebase until the correct app config is supplied and anonymous sign-in is enabled.
 
-## 🛠️ Automated Build Scripts (PowerShell)
+## Android command-line build
 
-The `scripts/` directory contains automated build orchestrations:
+From the repository root:
 
-```powershell
-# 1. Build Android Debug & Release APKs
-./scripts/build-android.ps1 -Configuration Debug
-./scripts/build-android.ps1 -Configuration Release
+~~~bash
+gradle :app:testDebugUnitTest
+gradle :app:assembleDebug
+~~~
 
-# 2. Build Windows Desktop Controller
-./scripts/build-windows.ps1 -Configuration Release
+The debug APK is normally written to:
 
-# 3. Run Complete Automated Test Suite
-./scripts/run-tests.ps1
+app/build/outputs/apk/debug/app-debug.apk
 
-# 4. Master Orchestration (Build all components & produce reports)
-./scripts/build-all.ps1
-```
+The GitHub Actions workflow installs Gradle 9.3.1 directly because the current repository contains wrapper properties but does not currently contain the Gradle wrapper launch scripts/JAR.
 
-All build deliverables will be copied to `dist/`:
-- `dist/MahiRemote-debug.apk`
-- `dist/MahiRemote-release.apk`
-- `dist/MahiRemote-Windows-Setup.exe`
-- `dist/build-report.md`
-- `dist/test-report.md`
+## Backend local build
 
----
+Use Node.js 22 or later:
 
-## 📱 Android Agent Build (Manual)
+~~~bash
+cd backend
+npm install
+npm run build
+npm test
+npm start
+~~~
 
-1. In the repository root:
-   ```bash
-   gradle :app:assembleDebug
-   ```
-2. The output APK is located at:
-   `app/build/outputs/apk/debug/app-debug.apk`
+For local Firebase Admin credentials, authenticate with:
 
-3. To run unit and Robolectric tests:
-   ```bash
-   gradle :app:testDebugUnitTest
-   ```
+~~~bash
+gcloud auth application-default login
+~~~
 
----
+Set FIREBASE_PROJECT_ID in an untracked local .env. In production, use a Cloud Run service account with roles/datastore.user and Application Default Credentials. Never distribute a service-account private key to Android clients.
 
-## 💻 Windows Controller Build (Manual)
+## Firestore rules deployment
 
-1. Open `windows-controller/MahiRemote.sln` in Visual Studio or compile via .NET CLI:
-   ```bash
-   dotnet restore windows-controller/MahiRemote.sln
-   dotnet build windows-controller/MahiRemote.sln -c Release
-   ```
-2. Publish standalone single-file binary:
-   ```bash
-   dotnet publish windows-controller/MahiRemote.App/MahiRemote.App.csproj \
-       -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ./dist/windows
-   ```
+From the repository root, after selecting the correct Firebase project:
 
----
+~~~bash
+firebase use YOUR_PROJECT_ID
+firebase deploy --only firestore:rules,firestore:indexes
+~~~
 
-## ☁️ Cloud Backend & Signaling Deployment
+The included rules deny all direct client reads/writes. Backend Firebase Admin SDK calls use the Cloud Run service account and bypass client rules.
 
-1. Navigate to the infrastructure deployment directory:
-   ```bash
-   cd infrastructure/deployment
-   ```
-2. Start the multi-container stack:
-   ```bash
-   docker compose up -d --build
-   ```
-3. Services listening:
-   - **Signaling API & WebSockets:** `http://localhost:8080` / `ws://localhost:8080/ws`
-   - **PostgreSQL Database:** `localhost:5432`
-   - **Coturn STUN/TURN Server:** `udp:3478`, `tcp:3478`
-   - **Prometheus Metrics:** `http://localhost:9090`
+## Cloud Run deployment
+
+Enable the Cloud Run, Cloud Build, Artifact Registry, Firestore and Secret Manager APIs. Create a dedicated service account and grant only the Firestore role it needs. Deploy from the repository root:
+
+~~~bash
+gcloud run deploy mahi-remote-signaling \
+  --source backend \
+  --region asia-southeast1 \
+  --service-account mahi-remote-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com \
+  --allow-unauthenticated \
+  --max-instances 1 \
+  --timeout 3600 \
+  --set-env-vars FIREBASE_PROJECT_ID=YOUR_PROJECT_ID,NODE_ENV=production,PORT=8080 \
+  --set-secrets ADMIN_API_KEY=MAHI_REMOTE_ADMIN_KEY:latest,JWT_SECRET=MAHI_REMOTE_JWT_SECRET:latest
+~~~
+
+Store admin/JWT/TURN/Live UI signing secrets in Secret Manager. Configure TURN and Live UI signing key variables separately. Do not reuse the old Live UI signing key that appeared in Git history.
+
+**Keep max-instances at 1 for now.** Active pairing/session routing remains process-local, so multiple instances cannot reliably route a live pair. Firestore persists device, pairing and session records, not the in-memory WebSocket map.
+
+The app uses HTTPS for API calls and WSS for /ws. After deployment, enter the Cloud Run HTTPS service URL in Android Backend Settings.
+
+## Windows controller prototype
+
+On Windows with .NET 10 SDK:
+
+~~~powershell
+dotnet restore windows-controller/MahiRemote.sln
+dotnet build windows-controller/MahiRemote.sln -c Release
+~~~
+
+The WPF native WebRTC viewer and signed challenge-response authentication are incomplete. For Windows-to-Android sessions, use the browser controller until the WPF path is implemented and tested.
+
+## Release acceptance tests
+
+- Anonymous Firebase sign-in and backend ID-token verification on two devices.
+- Android Keystore challenge-response and device-key continuity.
+- Firestore persistence and transactional one-time pairing-code consumption.
+- Receiver approval/rejection and server-side approved-scope enforcement.
+- MediaProjection permission grant, stop and revocation.
+- Accessibility manual enablement and remote gesture tests.
+- WebRTC screen stream on same Wi-Fi, separate Wi-Fi and mobile data.
+- TURN relay validation on restrictive NAT networks.
+- Emergency disconnect and session cleanup.
+- Signed release APK installation and in-place upgrade continuity.
+
+Compilation alone is not release acceptance. Physical-device and network testing are required.
