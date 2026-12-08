@@ -510,10 +510,12 @@ export class SignalingHub {
         });
         return;
       }
-      const approvedScopes = Array.isArray(payload.approvedScopes)
-        ? [...new Set(payload.approvedScopes.map((scope: unknown) => String(scope))
-            .filter((scope: string) => pending.requestedScopes.includes(scope)))]
+      const requestedApprovedScopes: string[] = Array.isArray(payload.approvedScopes)
+        ? (payload.approvedScopes as unknown[]).map((scope) => String(scope))
         : [];
+      const approvedScopes: string[] = Array.from(
+        new Set<string>(requestedApprovedScopes.filter((scope) => pending.requestedScopes.includes(scope)))
+      );
       if (approvedScopes.length === 0) {
         this.send(sender, { type: 'PAIR_ERROR', error: 'No requested permissions were approved' });
         this.send(this.clients.get(controllerId), { type: 'PAIR_ERROR', error: 'Receiver did not approve any requested permissions' });
