@@ -321,6 +321,21 @@ async function runTests() {
     assert.match(replay.error, /invalid|expired|offline/i);
     console.log('✓ one-time pairing code replay is rejected');
 
+    // Simulate attempts from fresh browser sockets: the process-wide limiter
+    // must still stop reconnect-based bypass of the per-connection limit.
+    for (let i = 0; i < 58; i++) {
+      assert.strictEqual(AuthService.checkRateLimit('pairing:global', 60, 5 * 60 * 1000), true);
+    }
+    const wsThrottled = new WebSocket(WS_URL);
+    sockets.push(wsThrottled);
+    await openWebSocket(wsThrottled);
+    await waitForMessage(wsThrottled, message => message.type === 'SERVER_CONNECTED');
+    const globalLimitPromise = waitForMessage(wsThrottled, message => message.type === 'PAIR_ERROR');
+    wsThrottled.send(JSON.stringify({ type: 'PAIR_BY_CODE', code }));
+    const globalLimit = await globalLimitPromise;
+    assert.match(globalLimit.error, /too many pairing attempts/i);
+    console.log('✓ global pairing attempt cap blocks reconnect-based brute-force bypass');
+
     // Public release endpoints do not pretend an active release exists before a real signed publish.
     const noUiRelease = await fetch(`${BASE_URL}/api/v1/ui-updates/latest`);
     assert.strictEqual(noUiRelease.status, 404);
