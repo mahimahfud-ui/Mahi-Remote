@@ -249,7 +249,7 @@ export class UiReleaseService {
     if (!version || !buildId || !releaseNotes) {
       return { success: false, error: 'Version, buildId, and releaseNotes are required' };
     }
-    if (!/^\\d+\\.\\d+\\.\\d+$/.test(version)) {
+    if (!/^\d+\.\d+\.\d+$/.test(version)) {
       return { success: false, error: 'Version must be semantic version format (e.g. 1.1.0)' };
     }
 
