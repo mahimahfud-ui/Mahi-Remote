@@ -8,9 +8,9 @@ This document details the cryptographic identity, mutual authentication, pairing
 
 Every device running Mahi Remote Control generates a unique, persistent hardware-bound identity upon first launch (`DeviceIdentity.kt`):
 
-- **Key Pair**: Generated using **ECDSA (P-256)** or **Ed25519** stored securely within Android Keystore (hardware-backed TEE / StrongBox where available).
+- **Key Pair**: Generated using **ECDSA P-256** and stored in Android Keystore. Hardware-backed protection depends on device support; StrongBox is not explicitly required by the current implementation.
 - **Device ID**: Prefixed format `MAHI-<RANDOM_HEX_8>` (e.g. `MAHI-7F89B21C`).
-- **Fingerprint**: SHA-256 digest of the public key representation, formatted as 16 colon-delimited hex octets (e.g. `8E:4A:91:D2:11:F9:6C:55:A3:40:99:BC:14:8A:EF:29`).
+- **Fingerprint**: The first 16 bytes of the SHA-256 digest of the public-key representation, displayed as colon-delimited uppercase hex octets.
 
 ---
 
@@ -23,8 +23,9 @@ Every device running Mahi Remote Control generates a unique, persistent hardware
 
 ### Expiration & Single-Use Consumption
 - **TTL**: Each code has a strict 5-minute time-to-live ($T_0 + 300\text{s}$).
-- **Single-Use Enforcement**: When a controller verifies a code via `/api/v1/pair/verify` or WebSocket `PAIR_BY_CODE`, the backend matches the device ID, deletes the pairing code from volatile memory, and prevents replay attacks. Subsequent attempts with the same code return `401 Unauthorized`.
-- **Rate Limiting**: IP and fingerprint-based rate limiting caps verification attempts to 5 per minute to prevent brute-force attacks.
+- **Single-Use Enforcement**: The receiver registers the code over its authenticated WebSocket. A controller submits it through `PAIR_BY_CODE`; the backend checks that the receiver is online and consumes the code once. With Firebase enabled, consumption is a Firestore transaction that marks the record as consumed. The code is consumed before the receiver accepts the pending request, so a rejected or abandoned attempt requires the receiver to generate a new code.
+- **Legacy REST Pairing**: `POST /api/v1/pair/register-code` and `POST /api/v1/pair/verify` are disabled and return HTTP 410; they cannot bypass the WebSocket receiver-consent flow.
+- **Rate Limiting**: The current signaling process allows up to 10 attempts per controller connection and 60 pairing attempts globally per 5-minute process window. This is process-local protection, not a distributed/IP-based limiter; Cloud Run must remain single-instance until rate/session state is shared.
 
 ### QR Code Payload Schema
 When generating a QR code on Phone B, the payload is serialized as JSON:
@@ -56,7 +57,7 @@ Phone A (Controller)                 Signaling Server                 Phone B (R
          │                                   │                    Operator: Pixel 8 Pro
          │                                   │                    FP: AA:BB:CC:...
          │                                   │                                 │
-         │                                   │  4. Send PAIR_ACCEPT (Signed)   │
+         │                                   │  4. Send PAIR_ACCEPT            │
          │                                   │ <────────────────────────────── │
          │  5. Forward PAIR_ACCEPT           │                                 │
          │ <──────────────────────────────── │                                 │
@@ -65,7 +66,7 @@ Phone A (Controller)                 Signaling Server                 Phone B (R
 ```
 
 ### Mandatory Explicit Consent
-Under no circumstance can a remote session be initiated silently. The receiver application displays `OperatorApprovalDialog`, requiring manual biometric or touch confirmation on Phone B.
+Under no circumstance can a remote session be initiated silently. The receiver application displays `OperatorApprovalDialog` and requires the device owner to manually choose Approve or Deny. This is an in-app user decision, not a biometric authentication flow. The accepted scope list is carried with the approval. Android MediaProjection consent and Accessibility enablement remain separate Android-controlled steps.
 
 ---
 
@@ -94,5 +95,5 @@ Every incoming gesture, navigation, and file command is validated against strict
 2. **Controller Disconnect**: Phone A can sever the session at any time.
 3. **Immediate Teardown**:
    - `ScreenCaptureService.stop()` terminates the VirtualDisplay and MediaProjection session.
-   - Session tokens are deleted from both devices and the backend.
+   - The active WebRTC connection and signaling pair are torn down; the backend marks the Firestore support-session record as terminated when available.
    - WebRTC peer connection and data channels are closed.
