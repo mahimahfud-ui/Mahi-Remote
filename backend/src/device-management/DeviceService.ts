@@ -121,18 +121,35 @@ export class DeviceService {
   public static async storePairingCode(deviceId: string, code: string, expiresAt: number): Promise<void> {
     const db = this.getDb();
     if (db) {
-      // Firestore is the production source of truth. Do not also retain every
-      // pairing code in the process-local fallback map.
-      await db.collection('pairingCodes').doc(code).set({
-        code,
-        deviceId,
-        expiresAt,
-        isConsumed: false,
-        createdAt: firestoreFieldValue.serverTimestamp(),
+      // A refreshed invitation invalidates every previous unconsumed code for
+      // this receiver atomically. Firestore remains the only production store.
+      const codes = db.collection('pairingCodes');
+      await db.runTransaction(async (transaction) => {
+        const previousCodes = await transaction.get(codes.where('deviceId', '==', deviceId));
+        for (const previous of previousCodes.docs) {
+          if (previous.id !== code && previous.get('isConsumed') !== true) {
+            transaction.update(previous.ref, {
+              isConsumed: true,
+              invalidatedAt: firestoreFieldValue.serverTimestamp(),
+            });
+          }
+        }
+
+        transaction.set(codes.doc(code), {
+          code,
+          deviceId,
+          expiresAt,
+          isConsumed: false,
+          createdAt: firestoreFieldValue.serverTimestamp(),
+        });
       });
       return;
     }
 
+    // Test/development fallback mirrors the single-active-code behavior.
+    for (const [previousCode, record] of this.pairingCodes.entries()) {
+      if (record.deviceId === deviceId) this.pairingCodes.delete(previousCode);
+    }
     this.pairingCodes.set(code, { code, deviceId, expiresAt });
   }
 
