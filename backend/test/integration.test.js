@@ -120,6 +120,48 @@ async function runTests() {
     assert.strictEqual((await health.json()).status, 'healthy');
     console.log('✓ health endpoint');
 
+    // ICE configuration must provide STUN by default and short-lived TURN
+    // credentials only when the deployment has a shared TURN secret/domain.
+    delete process.env.TURN_SHARED_SECRET;
+    delete process.env.TURN_DOMAIN;
+    const stunOnlyResponse = await fetch(`${BASE_URL}/api/v1/ice-servers`);
+    assert.strictEqual(stunOnlyResponse.status, 200);
+    const stunOnlyConfig = await stunOnlyResponse.json();
+    assert(stunOnlyConfig.iceServers.some(server =>
+      (Array.isArray(server.urls) ? server.urls : [server.urls])
+        .some(url => url === 'stun:stun.l.google.com:19302')
+    ));
+    assert.strictEqual(stunOnlyConfig.iceServers.some(server =>
+      (Array.isArray(server.urls) ? server.urls : [server.urls])
+        .some(url => String(url).startsWith('turn:') || String(url).startsWith('turns:'))
+    ), false);
+    console.log('✓ ICE endpoint returns safe STUN-only fallback without TURN secrets');
+
+    const testTurnSecret = 'test-only-turn-shared-secret-0123456789';
+    process.env.TURN_SHARED_SECRET = testTurnSecret;
+    process.env.TURN_DOMAIN = 'turn.test.invalid';
+    process.env.TURN_PORT = '3478';
+    const turnResponse = await fetch(`${BASE_URL}/api/v1/ice-servers`);
+    assert.strictEqual(turnResponse.status, 200);
+    const turnConfig = await turnResponse.json();
+    const turnEntry = turnConfig.iceServers.find(server =>
+      (Array.isArray(server.urls) ? server.urls : [server.urls])
+        .some(url => String(url).startsWith('turn:') || String(url).startsWith('turns:'))
+    );
+    assert(turnEntry, 'Configured TURN service must be included in ICE configuration');
+    assert.match(turnEntry.username, /^\\d+:mahi_session$/);
+    const expiresAt = Number(turnEntry.username.split(':', 1)[0]);
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    assert(expiresAt > nowSeconds + 11 * 3600 && expiresAt <= nowSeconds + 12 * 3600 + 5);
+    const expectedTurnCredential = crypto.createHmac('sha1', testTurnSecret)
+      .update(turnEntry.username)
+      .digest('base64');
+    assert.strictEqual(turnEntry.credential, expectedTurnCredential);
+    const turnUrls = Array.isArray(turnEntry.urls) ? turnEntry.urls : [turnEntry.urls];
+    assert(turnUrls.some(url => url === 'turn:turn.test.invalid:3478?transport=udp'));
+    assert(turnUrls.some(url => url === 'turn:turn.test.invalid:3478?transport=tcp'));
+    console.log('✓ ICE endpoint issues expiring HMAC TURN credentials with UDP/TCP relay URLs');
+
     const devicesPublic = await fetch(`${BASE_URL}/api/v1/devices`);
     assert.strictEqual(devicesPublic.status, 401, 'Device inventory must not be public');
     const devicesAdmin = await fetch(`${BASE_URL}/api/v1/devices`, {
