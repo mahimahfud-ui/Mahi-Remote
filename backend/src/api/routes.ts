@@ -53,6 +53,11 @@ apiRouter.post('/pair/verify', (_req: Request, res: Response) => {
 // ICE Servers (STUN/TURN)
 // -------------------------------------------------------------
 apiRouter.get('/ice-servers', (_req: Request, res: Response) => {
+  // TURN credentials are short-lived bearer credentials; never let browsers,
+  // proxies, or intermediary caches retain this response.
+  res.set('Cache-Control', 'no-store, private');
+  res.set('Pragma', 'no-cache');
+
   const iceServers: Array<Record<string, unknown>> = [
     { urls: 'stun:stun.l.google.com:19302' }
   ];
