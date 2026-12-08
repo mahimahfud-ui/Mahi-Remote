@@ -13,17 +13,25 @@ export const apiRouter = Router();
 // Health and Network Telemetry
 // -------------------------------------------------------------
 apiRouter.get('/health', (req: Request, res: Response) => {
-  const lanIp = detectLanIp();
-  res.json({
+  const response = {
     status: 'healthy',
     service: 'Mahi Remote Cloud Signaling & Auth',
-    version: '1.0.0',
+    version: '1.1.0',
     timestamp: new Date().toISOString(),
-    lanIp,
-    host: req.get('host'),
-    protocol: req.protocol,
-    interfaces: getAllLanInterfaces()
-  });
+  };
+
+  // LAN interface details are useful for local development, but should not be
+  // disclosed by the public production health endpoint (e.g. on Cloud Run).
+  if (process.env.NODE_ENV !== 'production') {
+    return res.json({
+      ...response,
+      lanIp: detectLanIp(),
+      host: req.get('host'),
+      protocol: req.protocol,
+      interfaces: getAllLanInterfaces(),
+    });
+  }
+  return res.json(response);
 });
 
 apiRouter.get('/devices', (req: Request, res: Response) => {
@@ -53,6 +61,11 @@ apiRouter.post('/pair/verify', (_req: Request, res: Response) => {
 // ICE Servers (STUN/TURN)
 // -------------------------------------------------------------
 apiRouter.get('/ice-servers', (_req: Request, res: Response) => {
+  // TURN credentials are short-lived bearer credentials; never let browsers,
+  // proxies, or intermediary caches retain this response.
+  res.set('Cache-Control', 'no-store, private');
+  res.set('Pragma', 'no-cache');
+
   const iceServers: Array<Record<string, unknown>> = [
     { urls: 'stun:stun.l.google.com:19302' }
   ];

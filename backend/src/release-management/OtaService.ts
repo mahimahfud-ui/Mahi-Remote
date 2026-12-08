@@ -59,7 +59,7 @@ export class OtaService {
 
   private static isReleaseFileValid(release: OtaReleaseMetadata): boolean {
     if (!release || release.packageName !== PACKAGE_NAME ||
-        !/^\\d+\\.\\d+\\.\\d+$/.test(release.versionName) ||
+        !/^\d+\.\d+\.\d+$/.test(release.versionName) ||
         !Number.isSafeInteger(release.versionCode) || release.versionCode < 1 ||
         !/^[a-f0-9]{64}$/i.test(release.sha256)) return false;
 
@@ -117,7 +117,7 @@ export class OtaService {
 
   public static getApkFilePath(versionName?: string): string | null {
     const targetVersion = versionName || this.currentRelease?.versionName;
-    if (!targetVersion || !/^\\d+\\.\\d+\\.\\d+$/.test(targetVersion)) return null;
+    if (!targetVersion || !/^\d+\.\d+\.\d+$/.test(targetVersion)) return null;
     const filePath = path.join(this.apkDir, `mahi-remote-v${targetVersion}.apk`);
     return fs.existsSync(filePath) ? filePath : null;
   }
@@ -148,7 +148,7 @@ export class OtaService {
     if (packageName !== PACKAGE_NAME) {
       return { success: false, error: `APK package must be ${PACKAGE_NAME}` };
     }
-    if (!versionName || !/^\\d+\\.\\d+\\.\\d+$/.test(versionName) ||
+    if (!versionName || !/^\d+\.\d+\.\d+$/.test(versionName) ||
         !Number.isSafeInteger(versionCode) || versionCode < 1 || !releaseNotes) {
       return { success: false, error: 'Valid versionName, positive integer versionCode, and releaseNotes are required' };
     }

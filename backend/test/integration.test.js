@@ -23,6 +23,7 @@ const { SignalingHub } = require('../dist/signaling/SignalingHub');
 const { DeviceService } = require('../dist/device-management/DeviceService');
 const { AuthService } = require('../dist/authentication/AuthService');
 const { UiReleaseService } = require('../dist/release-management/UiReleaseService');
+const { OtaService } = require('../dist/release-management/OtaService');
 
 const BASE_URL = 'http://127.0.0.1:8099';
 const WS_URL = 'ws://127.0.0.1:8099/ws';
@@ -118,7 +119,63 @@ async function runTests() {
     const health = await fetch(`${BASE_URL}/api/v1/health`);
     assert.strictEqual(health.status, 200);
     assert.strictEqual((await health.json()).status, 'healthy');
-    console.log('✓ health endpoint');
+
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const productionHealth = await fetch(`${BASE_URL}/api/v1/health`);
+      const productionHealthBody = await productionHealth.json();
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(productionHealthBody, 'interfaces'), false);
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(productionHealthBody, 'lanIp'), false);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+    }
+    console.log('✓ health endpoint hides internal network details in production');
+
+    // ICE configuration must provide STUN by default and short-lived TURN
+    // credentials only when the deployment has a shared TURN secret/domain.
+    delete process.env.TURN_SHARED_SECRET;
+    delete process.env.TURN_DOMAIN;
+    const stunOnlyResponse = await fetch(`${BASE_URL}/api/v1/ice-servers`);
+    assert.strictEqual(stunOnlyResponse.status, 200);
+    assert.match(stunOnlyResponse.headers.get('cache-control') || '', /no-store/i);
+    const stunOnlyConfig = await stunOnlyResponse.json();
+    assert(stunOnlyConfig.iceServers.some(server =>
+      (Array.isArray(server.urls) ? server.urls : [server.urls])
+        .some(url => url === 'stun:stun.l.google.com:19302')
+    ));
+    assert.strictEqual(stunOnlyConfig.iceServers.some(server =>
+      (Array.isArray(server.urls) ? server.urls : [server.urls])
+        .some(url => String(url).startsWith('turn:') || String(url).startsWith('turns:'))
+    ), false);
+    console.log('✓ ICE endpoint returns safe STUN-only fallback without TURN secrets');
+
+    const testTurnSecret = 'test-only-turn-shared-secret-0123456789';
+    process.env.TURN_SHARED_SECRET = testTurnSecret;
+    process.env.TURN_DOMAIN = 'turn.test.invalid';
+    process.env.TURN_PORT = '3478';
+    const turnResponse = await fetch(`${BASE_URL}/api/v1/ice-servers`);
+    assert.strictEqual(turnResponse.status, 200);
+    assert.match(turnResponse.headers.get('cache-control') || '', /no-store/i);
+    const turnConfig = await turnResponse.json();
+    const turnEntry = turnConfig.iceServers.find(server =>
+      (Array.isArray(server.urls) ? server.urls : [server.urls])
+        .some(url => String(url).startsWith('turn:') || String(url).startsWith('turns:'))
+    );
+    assert(turnEntry, 'Configured TURN service must be included in ICE configuration');
+    assert.match(turnEntry.username, /^[0-9]+:mahi_session$/);
+    const expiresAt = Number(turnEntry.username.split(':', 1)[0]);
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    assert(expiresAt > nowSeconds + 11 * 3600 && expiresAt <= nowSeconds + 12 * 3600 + 5);
+    const expectedTurnCredential = crypto.createHmac('sha1', testTurnSecret)
+      .update(turnEntry.username)
+      .digest('base64');
+    assert.strictEqual(turnEntry.credential, expectedTurnCredential);
+    const turnUrls = Array.isArray(turnEntry.urls) ? turnEntry.urls : [turnEntry.urls];
+    assert(turnUrls.some(url => url === 'turn:turn.test.invalid:3478?transport=udp'));
+    assert(turnUrls.some(url => url === 'turn:turn.test.invalid:3478?transport=tcp'));
+    console.log('✓ ICE endpoint issues expiring HMAC TURN credentials with UDP/TCP relay URLs');
 
     const devicesPublic = await fetch(`${BASE_URL}/api/v1/devices`);
     assert.strictEqual(devicesPublic.status, 401, 'Device inventory must not be public');
@@ -136,11 +193,44 @@ async function runTests() {
     assert.strictEqual(restPair.status, 410, 'Legacy REST pairing must not bypass receiver consent');
     console.log('✓ REST pairing bypass disabled');
 
+    // Probe OTA semver validation without publishing a file. The validator
+    // stops at the certificate check for valid versions, before any filesystem
+    // write; malformed versions must fail earlier.
+    const apkHeaderProbe = Buffer.alloc(256);
+    Buffer.from([0x50, 0x4b, 0x01, 0x02]).copy(apkHeaderProbe, 8);
+    Buffer.from('AndroidManifest.xml', 'ascii').copy(apkHeaderProbe, 48);
+    Buffer.from([0x50, 0x4b, 0x05, 0x06]).copy(apkHeaderProbe, 252);
+    const validVersionProbe = OtaService.publishApkBinary({
+      buffer: apkHeaderProbe,
+      versionName: '9.9.2',
+      versionCode: 992,
+      releaseNotes: 'validation-only test',
+      signingFingerprint: '',
+    });
+    assert.match(validVersionProbe.error || '', /fingerprint/i, 'A semantic version such as 9.9.2 must pass version validation');
+    const invalidVersionProbe = OtaService.publishApkBinary({
+      buffer: apkHeaderProbe,
+      versionName: '9.x.2',
+      versionCode: 993,
+      releaseNotes: 'validation-only test',
+      signingFingerprint: '',
+    });
+    assert.match(invalidVersionProbe.error || '', /versionName/i, 'Malformed semantic versions must be rejected');
+    console.log('✓ OTA version format validation accepts semver and rejects malformed versions');
+
     // Device auth: a valid signed nonce is required before the Android receiver is registered.
     const receiverId = 'MAHI-WS-RECEIVER-001';
     const receiverAuth = await connectAndroidReceiver(receiverId);
     const wsReceiver = receiverAuth.ws;
     sockets.push(wsReceiver);
+    const oldCode = '839-200';
+    wsReceiver.send(JSON.stringify({
+      type: 'REGISTER_PAIRING_CODE',
+      payload: { code: oldCode, expiresAt: Date.now() + 300000 },
+    }));
+    const oldCodeAck = await waitForMessage(wsReceiver, message => message.type === 'CODE_REGISTERED_ACK');
+    assert.strictEqual(oldCodeAck.code, oldCode);
+
     const code = '839-201';
     wsReceiver.send(JSON.stringify({
       type: 'REGISTER_PAIRING_CODE',
@@ -150,6 +240,17 @@ async function runTests() {
     assert.strictEqual(codeAck.code, code);
     assert(DeviceService.getDevice(receiverId), 'Authenticated receiver should be registered');
     console.log('✓ Android nonce challenge and public-key identity verification');
+
+    // Rotating a receiver invitation must invalidate its prior unused code.
+    const wsStaleCode = new WebSocket(WS_URL);
+    sockets.push(wsStaleCode);
+    await openWebSocket(wsStaleCode);
+    await waitForMessage(wsStaleCode, message => message.type === 'SERVER_CONNECTED');
+    const staleCodeErrorPromise = waitForMessage(wsStaleCode, message => message.type === 'PAIR_ERROR');
+    wsStaleCode.send(JSON.stringify({ type: 'PAIR_BY_CODE', code: oldCode }));
+    const staleCodeError = await staleCodeErrorPromise;
+    assert.match(staleCodeError.error, /invalid, expired, or offline/i);
+    console.log('✓ generating a new pairing code invalidates the previous invitation');
 
     // Browser controller requests pairing. The receiver must explicitly approve.
     const wsController = new WebSocket(WS_URL);
@@ -250,6 +351,23 @@ async function runTests() {
     const replay = await waitForMessage(wsReplay, message => message.type === 'PAIR_ERROR');
     assert.match(replay.error, /invalid|expired|offline/i);
     console.log('✓ one-time pairing code replay is rejected');
+
+    // Simulate attempts from fresh browser sockets: reset only this test's
+    // global bucket, fill it exactly to the allowed threshold, then confirm
+    // the next newly-connected browser is still rejected.
+    AuthService.rateLimitMap.delete('pairing:global');
+    for (let i = 0; i < 60; i++) {
+      assert.strictEqual(AuthService.checkRateLimit('pairing:global', 60, 5 * 60 * 1000), true);
+    }
+    const wsThrottled = new WebSocket(WS_URL);
+    sockets.push(wsThrottled);
+    await openWebSocket(wsThrottled);
+    await waitForMessage(wsThrottled, message => message.type === 'SERVER_CONNECTED');
+    const globalLimitPromise = waitForMessage(wsThrottled, message => message.type === 'PAIR_ERROR');
+    wsThrottled.send(JSON.stringify({ type: 'PAIR_BY_CODE', code }));
+    const globalLimit = await globalLimitPromise;
+    assert.match(globalLimit.error, /too many pairing attempts/i);
+    console.log('✓ global pairing attempt cap blocks reconnect-based brute-force bypass');
 
     // Public release endpoints do not pretend an active release exists before a real signed publish.
     const noUiRelease = await fetch(`${BASE_URL}/api/v1/ui-updates/latest`);

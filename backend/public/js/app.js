@@ -285,7 +285,7 @@
       // Fetch dynamic ICE servers from backend
       let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
       try {
-        const iceRes = await fetch('/api/v1/ice-servers');
+        const iceRes = await fetch('/api/v1/ice-servers', { cache: 'no-store' });
         if (iceRes.ok) {
           const iceData = await iceRes.json();
           if (iceData.iceServers) iceServers = iceData.iceServers;

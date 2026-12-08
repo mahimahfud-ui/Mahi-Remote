@@ -133,7 +133,7 @@ fun ControllerViewerScreen(viewModel: MahiViewModel) {
                             text = if (remoteMetrics.roundTripTimeMs > 0 || remoteMetrics.currentFps > 0 || remoteMetrics.bitrateKbps > 0) {
                                 "${remoteMetrics.roundTripTimeMs.takeIf { it > 0 }?.let { "$it ms" } ?: "RTT N/A"} • ${remoteMetrics.currentFps.takeIf { it > 0 }?.let { "$it FPS" } ?: "FPS N/A"} • ${remoteMetrics.bitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "Bitrate N/A"}"
                             } else {
-                                "LIVE STREAM • PERFORMANCE STATS UNAVAILABLE"
+                                "SESSION CONNECTED • STREAM METRICS UNAVAILABLE"
                             },
                             color = CyanAccent,
                             fontSize = 10.sp,
@@ -160,16 +160,19 @@ fun ControllerViewerScreen(viewModel: MahiViewModel) {
                             containerColor = ErrorCoral.copy(alpha = 0.2f),
                             contentColor = ErrorCoral
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(11.dp),
                         modifier = Modifier
-                            .padding(end = 8.dp)
+                            .padding(end = 10.dp)
                             .testTag("controller_disconnect_btn")
                     ) {
                         Text("Disconnect", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = DarkSurface
+                    containerColor = DarkSurface,
+                    titleContentColor = TextPrimary,
+                    navigationIconContentColor = TextSecondary,
+                    actionIconContentColor = TextSecondary
                 )
             )
         }
@@ -182,7 +185,7 @@ fun ControllerViewerScreen(viewModel: MahiViewModel) {
             // Secondary Navigation Tabs: Screen, Files, Apps, Diagnostics
             TabRow(
                 selectedTabIndex = selectedViewerTab.ordinal,
-                containerColor = DarkSurface,
+                containerColor = DarkCharcoalBg,
                 contentColor = CyanAccent,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
@@ -252,7 +255,7 @@ private fun RemoteScreenViewport(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(4.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -273,9 +276,9 @@ private fun RemoteScreenViewport(
                 modifier = Modifier
                     .aspectRatio(receiverAspect)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black)
-                    .border(1.dp, CyanAccent.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(Color(0xFF03070D))
+                    .border(1.dp, DarkSurfaceBorder, RoundedCornerShape(17.dp))
                     .testTag("remote_screen_canvas")
                     .pointerInput(displayMetrics) {
                         detectTapGestures(
@@ -351,36 +354,34 @@ private fun RemoteScreenViewport(
                     }
                 }
 
-                // Center Live Status (fades once frames stream)
-                Column(
+                // A compact status chip preserves the center of the remote screen.
+                Row(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(DarkSurface.copy(alpha = 0.88f))
+                        .border(1.dp, DarkSurfaceBorder, RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        Icons.Default.ScreenShare,
-                        contentDescription = null,
-                        tint = CyanAccent.copy(alpha = 0.7f),
-                        modifier = Modifier.size(40.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MintAccent)
                     )
                     Text(
-                        text = "LIVE REMOTE MIRRORING",
-                        color = CyanAccent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                    Text(
-                        text = "Display: ${displayMetrics.width}×${displayMetrics.height} • Original phone screen is mirrored directly.",
-                        color = TextSecondary,
-                        fontSize = 10.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        text = "REMOTE DISPLAY  •  ${displayMetrics.width} × ${displayMetrics.height}",
+                        color = TextPrimary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
 
-                // Minimal floating emergency quick controls overlay (non-intrusive)
+                // Minimal floating volume controls overlay.
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -390,16 +391,18 @@ private fun RemoteScreenViewport(
                     IconButton(
                         onClick = { viewModel.sendRemoteVolume("DOWN") },
                         modifier = Modifier
-                            .size(28.dp)
-                            .background(DarkSurface.copy(alpha = 0.75f), CircleShape)
+                            .size(32.dp)
+                            .background(DarkSurface.copy(alpha = 0.88f), CircleShape)
+                            .border(1.dp, DarkSurfaceBorder, CircleShape)
                     ) {
                         Icon(Icons.Default.VolumeDown, contentDescription = "Vol Down", tint = TextPrimary, modifier = Modifier.size(14.dp))
                     }
                     IconButton(
                         onClick = { viewModel.sendRemoteVolume("UP") },
                         modifier = Modifier
-                            .size(28.dp)
-                            .background(DarkSurface.copy(alpha = 0.75f), CircleShape)
+                            .size(32.dp)
+                            .background(DarkSurface.copy(alpha = 0.88f), CircleShape)
+                            .border(1.dp, DarkSurfaceBorder, CircleShape)
                     ) {
                         Icon(Icons.Default.VolumeUp, contentDescription = "Vol Up", tint = TextPrimary, modifier = Modifier.size(14.dp))
                     }
@@ -434,7 +437,7 @@ private fun RemoteScreenViewport(
                     focusedContainerColor = DarkSurfaceElevated,
                     unfocusedContainerColor = DarkSurfaceElevated
                 ),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(13.dp)
             )
 
             IconButton(

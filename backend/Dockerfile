@@ -1,19 +1,19 @@
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+# npm install refreshes the lockfile when Firebase Admin dependencies change.
+RUN npm install --no-audit --no-fund
 COPY tsconfig.json ./
 COPY src/ ./src/
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
+ENV NODE_ENV=production
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm install --omit=dev --no-audit --no-fund
 COPY --from=builder /app/dist ./dist
-# The Express app serves the browser controller and release bundles from /app/public.
 COPY public ./public
-# Release manifests and APK binaries are persisted through the compose data volume.
 RUN mkdir -p /app/data
 EXPOSE 8080
 CMD ["node", "dist/index.js"]

@@ -44,6 +44,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -76,18 +78,40 @@ fun PairingScreen(viewModel: MahiViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Pair a device",
+                color = TextPrimary,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.45).sp
+            )
+            Text(
+                text = "Create a secure, temporary invitation for a trusted device.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+        }
+
         // Pairing Code Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, CyanAccent.copy(alpha = 0.5f)),
-            shape = RoundedCornerShape(18.dp)
+            border = androidx.compose.foundation.BorderStroke(1.dp, CyanAccent.copy(alpha = 0.32f)),
+            shape = RoundedCornerShape(22.dp)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF183447), Color(0xFF142436), DarkSurface)
+                        )
+                    )
+                    .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -110,10 +134,10 @@ fun PairingScreen(viewModel: MahiViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(DarkSurfaceElevated)
-                        .border(1.dp, DarkSurfaceBorder, RoundedCornerShape(14.dp))
-                        .padding(vertical = 16.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF0C1725).copy(alpha = 0.88f))
+                        .border(1.dp, CyanAccent.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                        .padding(vertical = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -189,7 +213,7 @@ fun PairingScreen(viewModel: MahiViewModel) {
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
             border = androidx.compose.foundation.BorderStroke(1.dp, DarkSurfaceBorder),
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(19.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -213,13 +237,19 @@ fun PairingScreen(viewModel: MahiViewModel) {
         }
 
         // Trusted Controllers Section
-        Text(
-            text = "TRUSTED WINDOWS CONTROLLERS",
-            color = TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = "Trusted controllers",
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Devices you have previously approved",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+        }
 
         if (trustedControllers.isEmpty()) {
             Box(
@@ -302,7 +332,7 @@ private fun TrustedControllerItem(
             1.dp,
             if (controller.isRevoked) ErrorCoral.copy(alpha = 0.4f) else DarkSurfaceBorder
         ),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(17.dp)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

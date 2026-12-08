@@ -8,14 +8,16 @@ import androidx.compose.ui.graphics.Color
 private val MahiDarkColorScheme = darkColorScheme(
     primary = CyanAccent,
     onPrimary = DarkCharcoalBg,
-    primaryContainer = Color(0xFF0C3547),
+    primaryContainer = Color(0xFF173747),
     onPrimaryContainer = CyanAccent,
     secondary = MintAccent,
     onSecondary = DarkCharcoalBg,
-    secondaryContainer = Color(0xFF0F3B2E),
+    secondaryContainer = Color(0xFF153A34),
     onSecondaryContainer = MintAccent,
     tertiary = WarningAmber,
     onTertiary = DarkCharcoalBg,
+    tertiaryContainer = Color(0xFF3B3021),
+    onTertiaryContainer = WarningAmber,
     background = DarkCharcoalBg,
     onBackground = TextPrimary,
     surface = DarkSurface,
@@ -23,8 +25,11 @@ private val MahiDarkColorScheme = darkColorScheme(
     surfaceVariant = DarkSurfaceElevated,
     onSurfaceVariant = TextSecondary,
     outline = DarkSurfaceBorder,
+    outlineVariant = Color(0xFF1D2B3D),
     error = ErrorCoral,
-    onError = DarkCharcoalBg
+    onError = DarkCharcoalBg,
+    errorContainer = Color(0xFF47232D),
+    onErrorContainer = ErrorCoral
 )
 
 @Composable
@@ -38,7 +43,7 @@ fun MahiRemoteTheme(
     )
 }
 
-// Backward compatibility alias
+// Backward compatibility alias.
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = true,

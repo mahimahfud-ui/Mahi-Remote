@@ -178,17 +178,22 @@
 
   // WebRTC Setup
   async function initWebRTC() {
-    const config = {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        {
-          urls: 'turn:turn.mahi-remote.cloud:3478',
-          username: 'mahi_operator',
-          credential: 'mahi-turn-shared-secret-auth-key'
+    // Never embed TURN shared credentials in a browser bundle. Fetch short-lived
+    // credentials from the backend and fall back to STUN for LAN/development.
+    let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+    try {
+      const response = await fetch('/api/v1/ice-servers', { cache: 'no-store' });
+      if (response.ok) {
+        const iceConfig = await response.json();
+        if (Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length > 0) {
+          iceServers = iceConfig.iceServers;
         }
-      ]
-    };
+      }
+    } catch (error) {
+      logAudit('WEBRTC', 'ICE_CONFIG_FALLBACK', 'Backend ICE configuration unavailable; using STUN fallback.', 'warning');
+    }
 
+    const config = { iceServers };
     state.peerConnection = new RTCPeerConnection(config);
 
     state.peerConnection.ontrack = (event) => {

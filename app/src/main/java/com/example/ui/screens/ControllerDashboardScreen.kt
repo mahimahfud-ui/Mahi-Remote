@@ -91,9 +91,25 @@ fun ControllerDashboardScreen(viewModel: MahiViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Connect a device",
+                color = TextPrimary,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.45).sp
+            )
+            Text(
+                text = "Start a secure support session with a phone you own or are authorised to access.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+        }
+
         // Role Selector Banner
         RoleSelectorCard(
             currentRole = appRole,
@@ -104,11 +120,21 @@ fun ControllerDashboardScreen(viewModel: MahiViewModel) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
-            border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.5f)),
-            shape = RoundedCornerShape(18.dp)
+            border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.30f)),
+            shape = RoundedCornerShape(22.dp)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                androidx.compose.ui.graphics.Color(0xFF183447),
+                                androidx.compose.ui.graphics.Color(0xFF142436),
+                                DarkSurface
+                            )
+                        )
+                    )
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
@@ -117,11 +143,11 @@ fun ControllerDashboardScreen(viewModel: MahiViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "CONTROL ANOTHER ANDROID PHONE",
+                        text = "CONNECT TO ANDROID",
                         color = CyanAccent,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        letterSpacing = 1.15.sp
                     )
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -142,10 +168,10 @@ fun ControllerDashboardScreen(viewModel: MahiViewModel) {
                 }
 
                 Text(
-                    text = "Enter the 6-digit pairing code generated on the receiver phone (e.g. Noakhali), or scan its QR code to establish remote control:",
+                    text = "Enter the six-digit code shown on the receiver phone, or scan its QR code to request a connection.",
                     color = TextSecondary,
                     fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    lineHeight = 20.sp
                 )
 
                 // 6-Digit Pairing Code Input
@@ -252,11 +278,10 @@ fun ControllerDashboardScreen(viewModel: MahiViewModel) {
 
         // Recent / Paired Target Phones
         Text(
-            text = "KNOWN TARGET PHONES",
-            color = TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
+            text = "RECENT DEVICES",
+            color = TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold
         )
 
         if (recentDevices.isEmpty()) {
@@ -334,31 +359,56 @@ fun RoleSelectorCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = DarkSurfaceElevated),
         border = BorderStroke(1.dp, DarkSurfaceBorder),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             AppRole.values().forEach { role ->
                 val isSelected = currentRole == role
+                val accent = if (isSelected) CyanAccent else TextSecondary
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) CyanAccent else DarkSurfaceElevated)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(if (isSelected) CyanAccent.copy(alpha = 0.12f) else DarkSurfaceElevated)
+                        .border(
+                            1.dp,
+                            if (isSelected) CyanAccent.copy(alpha = 0.45f) else DarkSurfaceBorder.copy(alpha = 0.55f),
+                            RoundedCornerShape(13.dp)
+                        )
                         .clickable { onRoleSelected(role) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 9.dp, vertical = 11.dp)
                 ) {
-                    Text(
-                        text = if (role == AppRole.CONTROLLER) "📱 Control Another" else "🛡️ Allow Control",
-                        color = if (isSelected) DarkCharcoalBg else TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (role == AppRole.CONTROLLER) Icons.Default.PhoneAndroid else Icons.Default.Security,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (role == AppRole.CONTROLLER) "Control" else "Receive",
+                                color = if (isSelected) CyanAccent else TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (role == AppRole.CONTROLLER) "Another device" else "Support access",
+                                color = TextMuted,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }
