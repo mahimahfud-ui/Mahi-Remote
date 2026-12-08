@@ -149,7 +149,7 @@ async function runTests() {
         .some(url => String(url).startsWith('turn:') || String(url).startsWith('turns:'))
     );
     assert(turnEntry, 'Configured TURN service must be included in ICE configuration');
-    assert.match(turnEntry.username, /^\\d+:mahi_session$/);
+    assert.match(turnEntry.username, /^[0-9]+:mahi_session$/);
     const expiresAt = Number(turnEntry.username.split(':', 1)[0]);
     const nowSeconds = Math.floor(Date.now() / 1000);
     assert(expiresAt > nowSeconds + 11 * 3600 && expiresAt <= nowSeconds + 12 * 3600 + 5);
