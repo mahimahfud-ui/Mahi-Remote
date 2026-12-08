@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -86,9 +87,25 @@ fun DashboardScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Overview",
+                color = TextPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp
+            )
+            Text(
+                text = "Your device, connection and system health at a glance.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+        }
+
         // Application Role Selector
         RoleSelectorCard(
             currentRole = appRole,
@@ -238,13 +255,19 @@ fun DashboardScreen(
         }
 
         // Hardware & Power Telemetry
-        Text(
-            text = "HARDWARE & POWER TELEMETRY",
-            color = TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = "SYSTEM HEALTH",
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Live hardware and power telemetry",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -342,12 +365,20 @@ private fun HeroStatusBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(DarkSurface)
-            .border(1.dp, bgBorder, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF183447),
+                        Color(0xFF142436),
+                        DarkSurface
+                    )
+                )
+            )
+            .border(1.dp, bgBorder.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
             .padding(20.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -384,27 +415,63 @@ private fun HeroStatusBanner(
                     )
                 }
 
-                Text(
-                    text = deviceId.takeLast(9),
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "DEVICE • ${deviceId.takeLast(9)}",
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 0.4.sp
+                    )
+                }
             }
 
             Text(
-                text = "Mahi Remote Control",
+                text = when {
+                    activeSession != null -> "You're connected."
+                    isStreaming -> "Your screen is being shared."
+                    else -> "Remote support, made simple."
+                },
                 color = TextPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 23.sp,
+                lineHeight = 29.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.45).sp
             )
 
             Text(
-                text = "Secure internet-connected remote support platform. Operates within official Android MediaProjection and Accessibility boundaries.",
+                text = when {
+                    activeSession != null -> "An operator is connected to this device. You can end the session at any time."
+                    isStreaming -> "Screen sharing is active. Your device remains in control of the session."
+                    else -> "Pair another device, share your screen and manage support sessions from one secure place."
+                },
                 color = TextSecondary,
                 fontSize = 13.sp,
-                lineHeight = 18.sp
+                lineHeight = 20.sp
             )
+
+            if (activeSession != null) {
+                OutlinedButton(
+                    onClick = onEmergencyDisconnect,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hero_emergency_disconnect_button"),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorCoral),
+                    border = ButtonDefaults.outlinedButtonBorder.copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(ErrorCoral.copy(alpha = 0.8f))
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text("End remote session", fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
@@ -419,26 +486,40 @@ private fun ActionTile(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier.clickable { onClick() },
+        modifier = modifier
+            .height(126.dp)
+            .clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
         border = androidx.compose.foundation.BorderStroke(1.dp, DarkSurfaceBorder),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(tint.copy(alpha = 0.15f)),
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(tint.copy(alpha = 0.13f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
             }
-            Text(text = title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(text = subtitle, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+            Text(
+                text = subtitle,
+                color = TextSecondary,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                maxLines = 2
+            )
         }
     }
 }
@@ -456,16 +537,16 @@ private fun TelemetryMetricCard(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
         border = androidx.compose.foundation.BorderStroke(1.dp, DarkSurfaceBorder),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(17.dp)
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(tint.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
