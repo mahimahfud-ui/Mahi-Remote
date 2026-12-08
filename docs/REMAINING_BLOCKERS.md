@@ -1,95 +1,114 @@
-# Mahi Remote Control — Verified Status and Remaining Engineering Blockers
+# Mahi Remote — Firebase Migration Status and Remaining Blockers
 
-**Review scope:** repository source on the main branch. Source-level fixes have been committed, but no physical Android devices or Windows desktop runtime were available in this review session. Do not interpret source changes or a workflow definition as a passing build or end-to-end result.
+**Review scope:** Firebase migration branch source review and GitHub Actions. The migration changes source architecture but does not certify physical-device behavior. Do not treat a successful compile as proof of screen streaming or remote control.
 
-## Current implementation boundaries
+## Firebase migration
 
-### Android → Android
+Implemented on branch feature/firebase-remote-control:
+- Android Firebase Authentication anonymous sign-in before opening the signaling WebSocket.
+- Firebase ID token sent as a bearer token.
+- Backend Firebase Admin verifies the token and checks revocation.
+- Android Keystore ECDSA challenge-response remains a separate device-identity check.
+- Firestore stores device public-key/fingerprint/Firebase UID bindings, one-time pairing-code records and support-session records.
+- Pairing-code consumption uses a Firestore transaction.
+- Firestore client rules deny all direct reads/writes; backend Admin SDK uses Cloud Run Application Default Credentials.
+- Node backend runtime updated to Node 22 and Firebase Admin SDK.
+- Firebase/Google AI Studio setup guide added at docs/FIREBASE_BACKEND_SETUP.md.
 
-Implemented in source:
-- Android Keystore ECDSA identity challenge/response at WebSocket connection.
-- One-time pairing-code registration, controller request, explicit receiver accept/reject, pending and active server-side pair states.
-- WebRTC Android screen sender using MediaProjection and ScreenCapturerAndroid.
-- WebRTC Android controller viewer and signaling handlers.
-- Remote input dispatch through the Accessibility service when the receiver owner has manually enabled it.
-- Projection-stop and ICE-state reporting without fabricated FPS/bitrate/RTT values.
+Still required from the project owner:
+- Connect the real Firebase project in Google AI Studio.
+- Enable Firebase Authentication Anonymous provider.
+- Supply the matching app/google-services.json for Android package com.aistudio.mahiremote.bqpjku.
+- Create Firestore and deploy firestore.rules / firestore.indexes.json.
+- Deploy backend/ to Cloud Run, configure FIREBASE_PROJECT_ID, and grant the Cloud Run service account roles/datastore.user.
+- Configure Cloud Run HTTPS URL in Android Backend Settings.
+- Configure TURN and new Live UI signing secrets through Secret Manager.
 
-Still requires physical verification:
-- Install both app instances and verify that each role can be selected and connected.
-- Verify the Android Keystore public key/fingerprint pair is stable after app restart and app update.
-- Verify permission prompt, stop notification, revocation, background/foreground transitions and device rotation.
-- Verify real screen frames, original system status/navigation bars, remote taps/swipes/text and accessibility action feedback.
-- Verify network interruption/reconnection and resource cleanup across repeated sessions.
+No real Firebase project identifier, Android google-services.json, service-account identity, or Cloud Run URL was supplied during this review. Consequently the Firebase backend has not been deployed and an installable production APK has not been generated here.
 
-### Browser → Android
+## Android → Android
 
-Implemented in source:
-- Browser WebSocket pairing and receiver-approval handling.
-- Browser RTCPeerConnection, video track binding and pointer-to-display mapping.
-- The remote video element is layered above the neutral gesture canvas; the UI no longer claims that a fake canvas is a live session.
-- Browser input is sent over the approved signaling pair because Android currently has no matching DataChannel input dispatcher.
+Present in source:
+- Android Keystore device identity and signed WebSocket nonce challenge.
+- One-time pairing code and receiver approval/rejection.
+- Receiver-approved scope checks in the signaling backend.
+- MediaProjection foreground service and ScreenCapturerAndroid WebRTC video sender.
+- Android controller viewer and remote input handlers.
+- AccessibilityService dispatch for taps, double taps, long presses, swipes, navigation and editable text fields.
+- Emergency disconnect and screen-sharing stop behavior.
 
-Still requires physical verification:
-- Browser on a desktop and a real Android receiver on the same LAN.
-- Browser on a remote network and Android on cellular/Wi-Fi.
-- Autoplay, full-screen, orientation, real video frames, gesture scaling and permission failures.
+Still requires physical testing:
+- Install both phones and verify role switching/pairing.
+- Confirm Android Keystore identity continuity after app restart/update.
+- Verify MediaProjection prompt, foreground notification, stop/revocation, orientation and background lifecycle.
+- Check real video frames and status/navigation bars.
+- Test remote gestures, text entry, coordinate scaling and navigation on different display sizes.
+- Test reconnect and cleanup after network changes and repeated sessions.
 
-### Windows WPF controller
+## Browser → Android
 
-**Prototype-only for live video.** The WPF signaling shell does not create a native PeerConnection, decode the Android video track or feed decoded frames into the bitmap receiver. The fake generated phone screen and fake TURN secret were removed. The bitmap sink is only a future frame-rendering endpoint. Use the browser controller for the current desktop-to-Android path until native WPF WebRTC is implemented and verified.
+Present in source:
+- Browser WebSocket pairing, receiver approval and WebRTC viewer.
+- Browser pointer-to-display coordinate mapping.
+- Session-scoped browser commands.
 
-The backend now rejects the WPF client's self-asserted operator fingerprint header until a signed nonce challenge-response flow is implemented in the Windows client. WPF therefore cannot currently connect as a trusted controller.
+Still requires physical testing:
+- Browser and Android on same Wi-Fi.
+- Browser on separate network and Android on cellular/Wi-Fi.
+- Real video, autoplay/full-screen, rotation, touch accuracy and recovery.
 
-## Security and deployment blockers
+## Windows WPF controller
 
-1. **Release signing-key compromise:** a Live UI private key was present in Git history. The file was deleted from the current branch, but historical commits still contain it. Treat the key as compromised. Generate a new ECDSA P-256 key pair locally with `cd backend && npm run generate:release-keys`; configure the new private/public key in deployment secrets, and inject the matching SPKI public-key base64 into the next Android build. Do not reuse the old key.
-2. **Git history cleanup:** after backups and collaborator coordination, purge the old PEM from all Git history (for example with git-filter-repo), then force-push the rewritten branch. Existing clones must be recreated or hard-reset to the rewritten history.
-3. **Database migration:** older server records may have `public_key` containing the previous fingerprint placeholder rather than SPKI public-key base64. Those devices will fail the stricter identity pin check. Re-enrol with a new key or migrate only after independently verifying device ownership.
-4. **Single backend instance:** pairing-code records and active pair state are process-local. Do not horizontally scale the signaling backend until atomic database-backed code consumption and shared session state are implemented.
-5. **TURN:** the backend ICE endpoint can generate time-limited TURN credentials, but the Android sender and Android controller still instantiate PeerConnections with Google STUN only. Android must fetch the backend ICE list before robust cross-carrier/symmetric-NAT operation can be claimed. The Browser controller already requests the dynamic ICE list.
-6. **Secrets:** the default admin key, TURN shared secret and checked-in release private key have been removed from the current source/configuration. Supply strong values through uncommitted .env/deployment secrets. PostgreSQL TLS verification is not disabled by the application.
-7. **OTA APK:** the previously committed APK was a 54-byte mock archive, not an installable APK; it has been deleted. The OTA API correctly returns no release until a real APK is uploaded. Validate package ID and signing-certificate continuity against the app already installed on the actual handset before attempting an update.
-8. **Installed package/signing continuity:** the configured application ID is `com.aistudio.mahiremote.bqpjku`. Confirm the actual installed package and signer on both target phones. A package-name match alone is not enough for in-place OTA.
-9. **Database policies:** apply the hardened schema to the target database and verify that only the backend's trusted service role can access device, pairing, session and audit tables.
+**Prototype only.** Native WPF PeerConnection, decode/render frame pipeline, and signed operator challenge-response authentication remain incomplete. Use the browser controller from Windows for the currently implemented desktop-to-Android path.
 
-## Telemetry accuracy
+## Known technical blockers
 
-The Android capture service now transitions based on the real WebRTC ICE state. FPS, encoded frame count, bitrate, RTT and packet-loss are intentionally left at zero/unknown because real RTCP statistics are not wired yet. Add a real stats collector before displaying numeric streaming performance values.
+1. **TURN on Android:** current Android PeerConnection setup still needs dynamic ICE/TURN list consumption from the backend. STUN-only connectivity is not sufficient to claim reliable carrier/symmetric-NAT support.
+2. **Live telemetry:** UI must not invent FPS, bitrate, RTT, or packet loss. Actual RTCP statistics collection is still needed.
+3. **Single Cloud Run instance:** active pending/approved pair routing remains process-local in SignalingHub. Keep max-instances=1 until shared session routing is implemented. Firestore persists device/pairing/session records but does not yet share the live WebSocket map.
+4. **Legacy database records:** the Firebase backend does not automatically migrate old PostgreSQL records. Devices with legacy public-key/fingerprint placeholders may need owner-verified re-enrolment.
+5. **Release signing key:** a Live UI private key was present in repository history. Treat it as compromised. Generate a new ECDSA P-256 key pair, configure new secrets, inject the matching public key into the Android build, and coordinate a history rewrite after backup. Never reuse the old key.
+6. **Native APK OTA:** the historical placeholder APK was not installable and was removed. Publish only a genuine signed APK after checking package ID and signer continuity on the target phones.
+7. **Browser identity:** browser controller identity is ephemeral; it does not have the Android Keystore identity proof. Keep pairing codes rate-limited and never bypass receiver approval.
 
-## Required end-to-end verification matrix
+## Android platform boundaries
 
-| Scenario | Required expected result | Status in this review |
+This is an ordinary APK, not scrcpy/ADB running over a privileged host connection. It cannot silently grant MediaProjection or Accessibility, silently approve Android system dialogs, bypass secure PIN/biometric lock screens, capture FLAG_SECURE surfaces, access other apps' private /data/data storage, or obtain raw shell/root privileges without separately provisioned device-owner/root access.
+
+Supported remote operations are those exposed through Android's public APIs and explicitly approved scopes. Some actions (such as uninstalling apps or changing protected settings) must open Android's own confirmation/settings screen.
+
+## Build and CI status
+
+GitHub Actions jobs:
+- Backend TypeScript build + security/integration tests.
+- Android unit tests + debug APK assembly.
+- Windows WPF build.
+
+The Firebase migration branch requires all three jobs to pass. CI is not a substitute for physical-device tests, TURN verification, or an actual release signing/install test.
+
+## Release acceptance checklist
+
+| Scenario | Expected result | Current evidence |
 |---|---|---|
-| Valid pairing code | Receiver sees a request and can approve | Source flow updated; physical test pending |
-| Invalid code | Controller gets a clear error; no session | Source flow updated; CI/runtime test pending |
-| Expired code | No pairing request is created | Source flow updated; CI/runtime test pending |
-| Rejected request | Controller sees rejection; no control route | Source flow updated; physical test pending |
-| Receiver offline | Pair request rejected with offline status | Source flow updated; physical test pending |
-| MediaProjection denied | Capture does not start; state reports error | Physical test pending |
-| Capture permission revoked | Capture stops and state reports stopped | Callback wired; physical test pending |
-| WebRTC negotiation timeout | UI remains connecting then exposes a recoverable error | Full timeout/recovery verification pending |
-| ICE connection failure | Stream state reports failure; no fake live telemetry | ICE-state callback wired; physical test pending |
-| Network interruption | Session moves to reconnect/error state and does not report live | Recovery behavior pending |
-| Reconnection successful | Real frames resume and state reflects real connection | Physical test pending |
-| Controller disconnected | Receiver session is closed and sharing can be stopped | Physical test pending |
-| Receiver stops sharing | Controller loses stream and shows a recoverable stopped state | Physical test pending |
+| Firebase anonymous sign-in | Each phone obtains an ID token | Source implemented; Firebase project config still required |
+| Firebase backend auth | Token and Android Keystore proof both verify | Source implemented; deployment test pending |
+| Device key binding | Changed key / UID is rejected | Source implemented; Firestore runtime test pending |
+| Pairing code | One use, five-minute expiry | Source implemented; CI + Firebase runtime verification pending |
+| Receiver rejection | No active pair/control channel | Existing integration coverage; physical retest pending |
+| Scope enforcement | Unapproved input/file/diagnostic command rejected | Existing source tests; physical retest pending |
+| Screen capture | Real frames, stop and revocation work | Physical test pending |
+| Accessibility | Gestures/text work after owner enables service | Physical test pending |
+| WebRTC | LAN and mobile data, TURN fallback | Physical/network test pending |
+| Emergency stop | Both peers leave the session | Physical test pending |
+| OTA | Genuine APK and signer continuity verified | No production APK yet |
 
-## Build and CI verification
+## Next engineering steps
 
-The repository contains a GitHub Actions workflow defining:
-- Backend TypeScript compilation and integration suite.
-- Android unit tests and debug APK assembly.
-- Windows WPF solution build.
-
-During this review the GitHub Actions API returned zero workflow runs for the repository. Therefore there is no verified CI result to report yet. Run or enable Actions in the repository, then inspect every job's logs before treating the branch as build-clean.
-
-## Immediate engineering backlog
-
-1. Run GitHub Actions and resolve any backend, Kotlin/Gradle or .NET build failures.
-2. Verify dynamic ICE/TURN credentials and successful candidate selection on LAN, home broadband, cellular and symmetric-NAT networks.
-3. Complete two-physical-phone and browser-to-phone test sessions; capture logs and real RTCP/video evidence.
-4. Implement real Android RTCP stats; do not infer FPS/bitrate from the selected preset.
-5. Implement Windows WPF native WebRTC PeerConnection, H.264 decode and frame delivery; add signed operator identity authentication.
-6. Move pairing-code consumption and active session state to a shared transactional store before scaling backend replicas.
-7. Rotate release keys, purge the compromised key from Git history, and build a new APK pinned to the new public key.
-8. Upload a genuine APK and verify package/signer continuity on a device before enabling OTA.
+1. Complete the GitHub Actions run for feature/firebase-remote-control and fix any remaining compile/test errors.
+2. Connect Firebase in AI Studio and add the project-specific Android config.
+3. Deploy Cloud Run, configure Secret Manager, and validate Firebase Admin permissions.
+4. Set the Cloud Run URL in app Backend Settings.
+5. Complete Android TURN consumption and cross-network tests.
+6. Test Android-to-Android and browser-to-Android on real phones.
+7. Rotate and purge the compromised Live UI signing key.
+8. Produce and sign a real release APK from Google AI Studio and verify installation/upgrade on target devices.
