@@ -108,7 +108,7 @@ The Firebase migration branch requires all three jobs to pass. CI is not a subst
 2. Connect Firebase in AI Studio and add the project-specific Android config.
 3. Deploy Cloud Run, configure Secret Manager, and validate Firebase Admin permissions.
 4. Set the Cloud Run URL in app Backend Settings.
-5. Complete Android TURN consumption and cross-network tests.
+5. Provision Coturn and complete Android sender/controller cross-network tests, confirming relay candidate selection and session recovery.
 6. Test Android-to-Android and browser-to-Android on real phones.
 7. Rotate and purge the compromised Live UI signing key.
 8. Produce and sign a real release APK from Google AI Studio and verify installation/upgrade on target devices.
