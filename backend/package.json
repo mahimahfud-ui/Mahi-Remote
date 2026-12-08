@@ -1,7 +1,7 @@
 {
   "name": "mahi-remote-backend",
-  "version": "1.0.0",
-  "description": "Mahi Remote Control Cloud Signaling, Device Management & Authentication Service",
+  "version": "1.1.0",
+  "description": "Mahi Remote Firebase Auth, Firestore and WebSocket signaling service",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
@@ -12,20 +12,22 @@
     "publish:cloud": "node scripts/publish-cloud.js",
     "generate:release-keys": "node scripts/generate-release-keys.js"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
+    "firebase-admin": "^14.5.1",
     "jsonwebtoken": "^9.0.2",
-    "pg": "^8.13.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.7",
-    "@types/node": "^20.16.5",
-    "@types/pg": "^8.11.10",
+    "@types/node": "^22.0.0",
     "@types/ws": "^8.5.12",
     "ts-node": "^10.9.2",
     "typescript": "^5.6.2"
