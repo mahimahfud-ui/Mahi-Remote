@@ -9,7 +9,7 @@
 - **WebRTC:** sends screen video peer-to-peer. Firebase/Cloud Run manage identity, pairing, and signaling; the backend does not need to relay the video.
 - **Coturn:** provides TURN relay for networks where direct WebRTC connectivity is blocked by NAT/firewall rules.
 
-Cloud Run is deliberately retained for WebSocket signaling; Firestore is the Firebase database. This is not a Firebase Functions-only signaling design.
+Google AI Studio can build the Android client and provision its Firebase Auth/Firestore integration, but the Android APK itself does not host a persistent server runtime. Cloud Run is deliberately retained for WebSocket signaling; Firestore is the Firebase database. This is not a Firebase Functions-only signaling design.
 
 ## 1. Set up one Firebase project
 
