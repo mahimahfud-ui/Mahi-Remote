@@ -352,9 +352,11 @@ async function runTests() {
     assert.match(replay.error, /invalid|expired|offline/i);
     console.log('✓ one-time pairing code replay is rejected');
 
-    // Simulate attempts from fresh browser sockets: the process-wide limiter
-    // must still stop reconnect-based bypass of the per-connection limit.
-    for (let i = 0; i < 57; i++) {
+    // Simulate attempts from fresh browser sockets: reset only this test's
+    // global bucket, fill it exactly to the allowed threshold, then confirm
+    // the next newly-connected browser is still rejected.
+    AuthService.rateLimitMap.delete('pairing:global');
+    for (let i = 0; i < 60; i++) {
       assert.strictEqual(AuthService.checkRateLimit('pairing:global', 60, 5 * 60 * 1000), true);
     }
     const wsThrottled = new WebSocket(WS_URL);
