@@ -23,7 +23,7 @@ Every device running Mahi Remote Control generates a unique, persistent hardware
 
 ### Expiration & Single-Use Consumption
 - **TTL**: Each code has a strict 5-minute time-to-live ($T_0 + 300\text{s}$).
-- **Single-Use Enforcement**: The receiver registers the code over its authenticated WebSocket. A controller submits it through `PAIR_BY_CODE`; the backend checks that the receiver is online and consumes the code once. With Firebase enabled, consumption is a Firestore transaction that marks the record as consumed. The code is consumed before the receiver accepts the pending request, so a rejected or abandoned attempt requires the receiver to generate a new code.
+- **Single-Use Enforcement**: The receiver registers the code over its authenticated WebSocket. A controller submits it through `PAIR_BY_CODE`; the backend checks that the receiver is online and consumes the code once. With Firebase enabled, registering a replacement code atomically removes the receiver's previous code documents, and successful consumption atomically deletes the one-time code document in Firestore. Replays then find no code record. The code is consumed before the receiver accepts the pending request, so a rejected or abandoned attempt requires the receiver to generate a new code.
 - **Legacy REST Pairing**: `POST /api/v1/pair/register-code` and `POST /api/v1/pair/verify` are disabled and return HTTP 410; they cannot bypass the WebSocket receiver-consent flow.
 - **Rate Limiting**: The current signaling process allows up to 10 attempts per controller connection and 60 pairing attempts globally per 5-minute process window. This is process-local protection, not a distributed/IP-based limiter; Cloud Run must remain single-instance until rate/session state is shared.
 
