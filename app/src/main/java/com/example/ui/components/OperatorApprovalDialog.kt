@@ -80,7 +80,7 @@ fun OperatorApprovalDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "A Windows desktop operator is requesting a secure support session:",
+                    text = "A remote controller is requesting a secure support session:",
                     color = TextSecondary,
                     fontSize = 13.sp
                 )
