@@ -35,6 +35,7 @@ interface PendingDeviceAuth {
 
 const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
 const PAIRING_RATE_LIMIT = 10;
+const PAIRING_GLOBAL_RATE_LIMIT = 60;
 const PAIRING_RATE_WINDOW_MS = 5 * 60 * 1000;
 
 export class SignalingHub {
@@ -335,7 +336,12 @@ export class SignalingHub {
       this.send(sender, { type: 'PAIR_ERROR', error: 'Only a controller can submit a pairing code' });
       return;
     }
-    if (!AuthService.checkRateLimit(`pair:${sender.id}`, PAIRING_RATE_LIMIT, PAIRING_RATE_WINDOW_MS)) {
+    // A per-socket limit alone can be bypassed by repeatedly reconnecting a
+    // browser controller (each connection receives a fresh ephemeral ID).
+    // Also apply a process-wide cap; Cloud Run is intentionally single-instance
+    // until live WebSocket routing is shared across instances.
+    if (!AuthService.checkRateLimit('pairing:global', PAIRING_GLOBAL_RATE_LIMIT, PAIRING_RATE_WINDOW_MS) ||
+        !AuthService.checkRateLimit(`pair:${sender.id}`, PAIRING_RATE_LIMIT, PAIRING_RATE_WINDOW_MS)) {
       this.send(sender, { type: 'PAIR_ERROR', error: 'Too many pairing attempts. Try again in a few minutes.' });
       return;
     }
