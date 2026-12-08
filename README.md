@@ -46,7 +46,7 @@ The backend verifies the Firebase ID token and the Android Keystore challenge-re
 
 ## Google AI Studio + Firebase setup
 
-Read **docs/FIREBASE_BACKEND_SETUP.md** before importing/building.
+Read **docs/AI_STUDIO_IMPORT_GUIDE.md** first for the exact repository/branch import steps and compatibility checks, then read **docs/FIREBASE_BACKEND_SETUP.md** for Firebase and Cloud Run configuration.
 
 Important setup requirements:
 
