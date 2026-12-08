@@ -211,6 +211,14 @@ async function runTests() {
     const receiverAuth = await connectAndroidReceiver(receiverId);
     const wsReceiver = receiverAuth.ws;
     sockets.push(wsReceiver);
+    const oldCode = '839-200';
+    wsReceiver.send(JSON.stringify({
+      type: 'REGISTER_PAIRING_CODE',
+      payload: { code: oldCode, expiresAt: Date.now() + 300000 },
+    }));
+    const oldCodeAck = await waitForMessage(wsReceiver, message => message.type === 'CODE_REGISTERED_ACK');
+    assert.strictEqual(oldCodeAck.code, oldCode);
+
     const code = '839-201';
     wsReceiver.send(JSON.stringify({
       type: 'REGISTER_PAIRING_CODE',
@@ -220,6 +228,17 @@ async function runTests() {
     assert.strictEqual(codeAck.code, code);
     assert(DeviceService.getDevice(receiverId), 'Authenticated receiver should be registered');
     console.log('✓ Android nonce challenge and public-key identity verification');
+
+    // Rotating a receiver invitation must invalidate its prior unused code.
+    const wsStaleCode = new WebSocket(WS_URL);
+    sockets.push(wsStaleCode);
+    await openWebSocket(wsStaleCode);
+    await waitForMessage(wsStaleCode, message => message.type === 'SERVER_CONNECTED');
+    const staleCodeErrorPromise = waitForMessage(wsStaleCode, message => message.type === 'PAIR_ERROR');
+    wsStaleCode.send(JSON.stringify({ type: 'PAIR_BY_CODE', code: oldCode }));
+    const staleCodeError = await staleCodeErrorPromise;
+    assert.match(staleCodeError.error, /invalid, expired, or offline/i);
+    console.log('✓ generating a new pairing code invalidates the previous invitation');
 
     // Browser controller requests pairing. The receiver must explicitly approve.
     const wsController = new WebSocket(WS_URL);
@@ -323,7 +342,7 @@ async function runTests() {
 
     // Simulate attempts from fresh browser sockets: the process-wide limiter
     // must still stop reconnect-based bypass of the per-connection limit.
-    for (let i = 0; i < 58; i++) {
+    for (let i = 0; i < 57; i++) {
       assert.strictEqual(AuthService.checkRateLimit('pairing:global', 60, 5 * 60 * 1000), true);
     }
     const wsThrottled = new WebSocket(WS_URL);
