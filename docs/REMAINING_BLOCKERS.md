@@ -63,7 +63,7 @@ Still requires physical testing:
 
 ## Known technical blockers
 
-1. **TURN on Android:** current Android PeerConnection setup still needs dynamic ICE/TURN list consumption from the backend. STUN-only connectivity is not sufficient to claim reliable carrier/symmetric-NAT support.
+1. **TURN deployment and verification:** Android sender and controller now fetch the backend `/api/v1/ice-servers` response and pass the returned ICE list into PeerConnection. The backend returns STUN by default and issues 12-hour HMAC TURN credentials when `TURN_SHARED_SECRET` and `TURN_DOMAIN` are configured. Remaining work is to deploy Coturn, verify UDP/TCP reachability, confirm relay candidates are actually selected on restrictive carrier networks, and measure recovery/latency on physical devices. STUN fallback alone is not sufficient to claim reliable carrier/symmetric-NAT support.
 2. **Live telemetry:** UI must not invent FPS, bitrate, RTT, or packet loss. Actual RTCP statistics collection is still needed.
 3. **Single Cloud Run instance:** active pending/approved pair routing remains process-local in SignalingHub. Keep max-instances=1 until shared session routing is implemented. Firestore persists device/pairing/session records but does not yet share the live WebSocket map.
 4. **Legacy database records:** the Firebase backend does not automatically migrate old PostgreSQL records. Devices with legacy public-key/fingerprint placeholders may need owner-verified re-enrolment.
