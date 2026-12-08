@@ -6,7 +6,7 @@ This guide is for importing the Android receiver/controller from the **Firebase 
 
 - Repository: `mahimahfud-ui/Mahi-Remote`
 - Branch: `feature/firebase-remote-control`
-- Reviewed source revision: `7c6fb224b5f7d3d310d1e925d8106cd4e44b2c58`
+- Import the **latest head** of `feature/firebase-remote-control`; this branch has received additional pairing, release-validation, TURN-secret and test fixes since the initial UI commit.
 - Android module: `:app`
 - Application ID: `com.aistudio.mahiremote.bqpjku`
 - Main entry point: `app/src/main/java/com/example/MainActivity.kt`
