@@ -342,7 +342,7 @@ export class SignalingHub {
 
     const payload = message.payload && typeof message.payload === 'object' ? message.payload : {};
     const code = String(message.code || message.pairingCode || payload.code || '').trim();
-    if (!/^\\d{3}-?\\d{3}$/.test(code)) {
+    if (!/^\d{3}-?\d{3}$/.test(code)) {
       this.send(sender, { type: 'PAIR_ERROR', error: 'Enter a valid 6-digit pairing code' });
       return;
     }
@@ -457,7 +457,7 @@ export class SignalingHub {
       }
       const code = String(message.code || message.pairingCode || payload.code || '');
       const expiresAt = Number(message.expiresAt || payload.expiresAt || 0);
-      if (!/^\\d{3}-\\d{3}$/.test(code) || !Number.isFinite(expiresAt) ||
+      if (!/^\d{3}-\d{3}$/.test(code) || !Number.isFinite(expiresAt) ||
           expiresAt <= Date.now() || expiresAt > Date.now() + PAIRING_CODE_TTL_MS + 5000) {
         this.send(sender, { type: 'PAIR_ERROR', error: 'Invalid pairing code or expiry' });
         return;
