@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { DeviceService } from '../device-management/DeviceService';
 import { AuthService } from '../authentication/AuthService';
 import { UiReleaseService } from '../release-management/UiReleaseService';
+import { isFirebaseBackendConfigured, verifyFirebaseIdToken } from '../firebase/FirebaseAdmin';
 
 type ClientRole = 'CONTROLLER' | 'RECEIVER' | 'WINDOWS';
 
@@ -19,6 +20,7 @@ interface PairRecord {
   createdAt: number;
   requestedScopes: string[];
   approvedScopes: string[];
+  sessionId?: string;
 }
 
 interface PendingDeviceAuth {
@@ -28,6 +30,7 @@ interface PendingDeviceAuth {
   publicKeyBase64: string;
   nonce: string;
   role: ClientRole;
+  firebaseIdToken: string;
 }
 
 const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
@@ -99,6 +102,11 @@ export class SignalingHub {
     const key = this.pairKey(pair.controllerId, pair.receiverId);
     this.pendingPairs.delete(key);
     this.activePairs.delete(key);
+    if (pair.sessionId) {
+      void DeviceService.endSession(pair.sessionId).catch((error) => {
+        console.warn('[SignalingHub] Could not persist session termination:', error);
+      });
+    }
     const peerId = pair.controllerId;
     const otherId = pair.receiverId;
     this.send(this.clients.get(peerId), { type: 'SESSION_ENDED', peerId: otherId, reason, timestamp: Date.now() });
@@ -163,11 +171,19 @@ export class SignalingHub {
         throw new Error('Device fingerprint or nonce signature did not verify');
       }
 
+      const firebaseUid = pending.firebaseIdToken
+        ? await verifyFirebaseIdToken(pending.firebaseIdToken)
+        : null;
+      if (isFirebaseBackendConfigured && !firebaseUid) {
+        throw new Error('A verified Firebase Authentication account is required');
+      }
+
       const trusted = await DeviceService.authenticateDeviceIdentity(
         pending.deviceId,
         pending.deviceName,
         pending.fingerprint,
-        pending.publicKeyBase64
+        pending.publicKeyBase64,
+        firebaseUid
       );
       if (!trusted) throw new Error('Device identity does not match the previously registered key');
 
@@ -197,7 +213,11 @@ export class SignalingHub {
   private handleClientClose(clientId: string, ws: WebSocket, client: ClientConnection): void {
     if (this.clients.get(clientId)?.ws !== ws) return;
     this.clients.delete(clientId);
-    if (client.type === 'RECEIVER') DeviceService.markDeviceOffline(clientId);
+    if (client.type === 'RECEIVER') {
+      void DeviceService.markDeviceOffline(clientId).catch((error) => {
+        console.warn('[SignalingHub] Could not persist device offline state:', error);
+      });
+    }
 
     for (const pair of [...this.pendingPairs.values()]) {
       if (pair.controllerId === clientId || pair.receiverId === clientId) {
@@ -232,6 +252,12 @@ export class SignalingHub {
         const publicKeyBase64 = String(req.headers['x-device-public-key'] || '');
         const fingerprint = String(req.headers['x-device-fingerprint'] || '');
         const deviceName = String(req.headers['x-device-name'] || 'Android Phone').slice(0, 100);
+        const authorization = String(req.headers.authorization || '');
+        const firebaseIdToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+        if (isFirebaseBackendConfigured && !firebaseIdToken) {
+          ws.close(1008, 'Firebase Authentication is required');
+          return;
+        }
         if (!publicKeyBase64 || !fingerprint) {
           ws.close(1008, 'Android device key is required');
           return;
@@ -244,6 +270,7 @@ export class SignalingHub {
           publicKeyBase64,
           nonce,
           role: requestedRole === 'CONTROLLER' ? 'CONTROLLER' : 'RECEIVER',
+          firebaseIdToken,
         };
         this.pendingDeviceAuth.set(ws, pending);
         ws.send(JSON.stringify({ type: 'AUTH_CHALLENGE', nonce, timestamp: Date.now() }));
@@ -285,7 +312,10 @@ export class SignalingHub {
             client = [...this.clients.values()].find((candidate) => candidate.ws === ws);
           }
           if (!client) return;
-          this.handleMessage(client, message);
+          void this.handleMessage(client, message).catch((error) => {
+            console.error('[SignalingHub] Message handler failed:', error);
+            this.send(client, { type: 'PROTOCOL_ERROR', error: 'Backend could not process this request' });
+          });
         } catch {
           if (client) this.send(client, { type: 'PROTOCOL_ERROR', error: 'Invalid JSON message' });
           else ws.close(1008, 'Invalid JSON authentication message');
@@ -300,7 +330,7 @@ export class SignalingHub {
     });
   }
 
-  private handlePairByCode(sender: ClientConnection, message: any): void {
+  private async handlePairByCode(sender: ClientConnection, message: any): Promise<void> {
     if (sender.type !== 'CONTROLLER' && sender.type !== 'WINDOWS') {
       this.send(sender, { type: 'PAIR_ERROR', error: 'Only a controller can submit a pairing code' });
       return;
@@ -317,7 +347,7 @@ export class SignalingHub {
       return;
     }
     const normalizedCode = code.includes('-') ? code : `${code.slice(0, 3)}-${code.slice(3)}`;
-    const receiverId = DeviceService.peekPairingCode(normalizedCode);
+    const receiverId = await DeviceService.peekPairingCode(normalizedCode);
     const receiver = receiverId ? this.clients.get(receiverId) : undefined;
     if (!receiverId || !receiver || receiver.type !== 'RECEIVER' || receiver.ws.readyState !== WebSocket.OPEN) {
       this.send(sender, { type: 'PAIR_ERROR', error: 'Invalid, expired, or offline pairing code' });
@@ -339,7 +369,7 @@ export class SignalingHub {
       this.send(sender, { type: 'PAIR_ERROR', error: 'A pairing request is already pending' });
       return;
     }
-    if (DeviceService.validateAndConsumePairingCode(normalizedCode) !== receiverId) {
+    if (await DeviceService.validateAndConsumePairingCode(normalizedCode) !== receiverId) {
       this.send(sender, { type: 'PAIR_ERROR', error: 'Pairing code was already used or expired' });
       return;
     }
@@ -408,7 +438,7 @@ export class SignalingHub {
     });
   }
 
-  private handleMessage(sender: ClientConnection, message: any): void {
+  private async handleMessage(sender: ClientConnection, message: any): Promise<void> {
     const type = message.type as string;
     const payload = message.payload && typeof message.payload === 'object' ? message.payload : {};
 
@@ -432,12 +462,20 @@ export class SignalingHub {
         this.send(sender, { type: 'PAIR_ERROR', error: 'Invalid pairing code or expiry' });
         return;
       }
-      void DeviceService.storePairingCode(sender.id, code, expiresAt);
-      this.send(sender, { type: 'CODE_REGISTERED_ACK', code, expiresAt });
+      try {
+        await DeviceService.storePairingCode(sender.id, code, expiresAt);
+        this.send(sender, { type: 'CODE_REGISTERED_ACK', code, expiresAt });
+      } catch (error: any) {
+        console.error('[SignalingHub] Pairing-code persistence failed:', error?.message);
+        this.send(sender, { type: 'PAIR_ERROR', error: 'Firebase could not save the pairing code. Check backend configuration.' });
+      }
       return;
     }
     if (type === 'PAIR_BY_CODE' || type === 'PAIR_CODE_CONNECT') {
-      this.handlePairByCode(sender, message);
+      void this.handlePairByCode(sender, message).catch((error) => {
+        console.error('[SignalingHub] Pair-by-code failed:', error);
+        this.send(sender, { type: 'PAIR_ERROR', error: 'Firebase pairing service is temporarily unavailable' });
+      });
       return;
     }
     if (type === 'PAIR_REQUEST') {
@@ -481,15 +519,18 @@ export class SignalingHub {
         this.send(this.clients.get(controllerId), { type: 'PAIR_ERROR', error: 'Receiver did not approve any requested permissions' });
         return;
       }
-      const approvedPair: PairRecord = { ...pending, approvedScopes };
+      const sessionId = String(payload.sessionId || message.sessionId || crypto.randomUUID());
+      const approvedPair: PairRecord = { ...pending, approvedScopes, sessionId };
       this.activePairs.set(key, approvedPair);
+      void DeviceService.startSession(sessionId, receiverId, this.clients.get(controllerId)?.fingerprint || '')
+        .catch((error) => console.warn('[SignalingHub] Could not persist active session:', error));
       this.send(this.clients.get(controllerId), {
         type: 'PAIR_ACCEPT',
         sender: receiverId,
         senderId: receiverId,
         payload: { ...payload, approvedScopes },
         approvedScopes,
-        sessionId: payload.sessionId || message.sessionId,
+        sessionId,
         receiverName: payload.receiverName || message.receiverName,
         fingerprint: payload.fingerprint || message.fingerprint,
         timestamp: Date.now(),
