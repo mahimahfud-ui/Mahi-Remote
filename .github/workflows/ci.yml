@@ -2,7 +2,7 @@ name: Mahi Remote CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/firebase-remote-control]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,11 +18,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - name: Install backend dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
         working-directory: backend
       - name: Compile TypeScript
         run: npm run build
@@ -40,8 +40,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      # This repository has wrapper properties but no gradlew script/JAR.
-      # Install the exact Gradle distribution declared by gradle-wrapper.properties.
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
